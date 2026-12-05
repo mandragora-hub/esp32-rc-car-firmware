@@ -16,7 +16,7 @@ static uint8_t percentage_to_duty_cycle(percentage_t percentage) {
 
 static void motor_update_pwm_duty_cycle(motor_t *motor) {
 	uint8_t pwm_duty_cycle = percentage_to_duty_cycle(motor->speed);
-	ESP_LOGI(TAG, "Motor %s: set pwm duty cycle to %u based on speed %u", motor->name, pwm_duty_cycle, motor->speed);
+	//ESP_LOGI(TAG, "Motor %s: set pwm duty cycle to %u based on speed %u", motor->name, pwm_duty_cycle, motor->speed);
 
 	ESP_ERROR_CHECK(ledc_set_duty(LEDC_MODE, motor->config.ledc_channel, pwm_duty_cycle));
 	ESP_ERROR_CHECK(ledc_update_duty(LEDC_MODE, motor->config.ledc_channel));
@@ -25,6 +25,7 @@ static void motor_update_pwm_duty_cycle(motor_t *motor) {
 static void motor_update_speed(motor_t *motor, uint8_t speed) {
 	motor->speed = uint8_to_percentage(speed);
 }
+
 static void motor_update_state(motor_t *motor, motor_state_t state) { 
 	uint32_t level_in1 = (state == MOTOR_STATE_CW || state == MOTOR_STATE_SHORT_BRAKE) ? 1 : 0;
 	uint32_t level_in2 = (state == MOTOR_STATE_CCW || state == MOTOR_STATE_SHORT_BRAKE) ? 1 : 0;
@@ -35,7 +36,7 @@ static void motor_update_state(motor_t *motor, motor_state_t state) {
 }
 
 esp_err_t motor_init(motor_t *motor) {
-	ESP_LOGI(TAG, "Motor %s: Prepare PWM channel configuration", motor->name);
+	ESP_LOGI(TAG, "Motor %s: Preparing PWM channel configuration", motor->name);
 	ledc_channel_config_t ledc_channel = {
 		.speed_mode     = LEDC_MODE,
 		.channel        = motor->config.ledc_channel,
@@ -68,12 +69,19 @@ esp_err_t motor_init(motor_t *motor) {
 }
 
 void motor_set_state(motor_t *motor, motor_state_t state) {
-	if (motor->target_state != state) motor->target_state = state;
+	if (motor->target_state == state) return;
+
+	motor->target_state = state;
+	motion_profile_reset(&motor->motion_profile);
 }
 
 void motor_set_speed(motor_t *motor, uint8_t speed) {
 	speed = uint8_to_percentage(speed);
-	if (motor->target_speed != speed) motor->target_speed = speed;
+	if (motor->target_speed == speed) return;
+
+	motor->target_speed = speed;
+	motor->previous_speed = motor->speed;
+	motion_profile_reset(&motor->motion_profile);
 }
 
 void motor_update(motor_t *motor) {
@@ -103,16 +111,20 @@ void motor_update(motor_t *motor) {
 					motor_update_state(motor, target_state);
 				}
 				break;
-
+			default:
+				ESP_LOGE(TAG, "Unknown motor state."); // it must never reach this
 		}
 	}
 
-	// TODO: inquire how to use bezier curve for speed transitions
-	uint8_t target_speed = motor->target_speed;
-	if (motor->speed != target_speed) {
-		int8_t factor = motor->speed < target_speed ? 5 : -5;
-		motor->speed+=factor;
+	// TODO: make the interpolation complete
+	float bezier_y = motion_profile_get_pos(&motor->motion_profile);
+	uint8_t ts = motor->target_speed;
+	uint8_t ps = motor->previous_speed;
+	if (motor->speed != ts) {
+		motor->speed = ps + ((ts - ps) * bezier_y);
 	}
+	ESP_LOGI(TAG, "speed = %d, ts = %d, ps = %d, gf = %f", motor->speed, ts, ps, bezier_y);
+
 
 	motor_update_pwm_duty_cycle(motor);
 }

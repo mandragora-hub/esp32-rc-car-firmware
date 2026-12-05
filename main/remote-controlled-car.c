@@ -18,31 +18,52 @@ static void sweep_demo_task(void *pvParameters) {
 	//car_motor_controller_t *car = (car_motor_controller_t *)pvParameters;
 
 	for(;;) {
-		car_motor_controller_forward(&car, 100);
+		// testing velocity change
+		car_motor_controller_forward(&car, 70);
 		vTaskDelay(5000 / portTICK_PERIOD_MS);
 
 		car_motor_controller_forward(&car, 0);
-		vTaskDelay(2000 / portTICK_PERIOD_MS);
-		car_motor_controller_forward(&car, 100);
 		vTaskDelay(5000 / portTICK_PERIOD_MS);
+		//
+
+		// testing state change (should be smooth)
+		car_motor_controller_forward(&car, 70);
+		vTaskDelay(5000 / portTICK_PERIOD_MS);
+
+		car_motor_controller_reverse(&car, 70);
+		vTaskDelay(5000 / portTICK_PERIOD_MS);
+		//
 
 		car_motor_controller_stop(&car);
 		vTaskDelay(5000 / portTICK_PERIOD_MS);
 
-		car_motor_controller_reverse(&car, 100);
+		car_motor_controller_reverse(&car, 70);
 		vTaskDelay(5000 / portTICK_PERIOD_MS);
 
 		car_motor_controller_short_brake(&car);
 		vTaskDelay(2000 / portTICK_PERIOD_MS);
 
-		car_motor_controller_turn_right(&car, 100);
+		car_motor_controller_turn_right(&car, 70);
 		vTaskDelay(5000 / portTICK_PERIOD_MS);
 
-		car_motor_controller_turn_left(&car, 100);
+		car_motor_controller_turn_left(&car, 70);
 		vTaskDelay(5000 / portTICK_PERIOD_MS);
 
 		car_motor_controller_standby(&car);
 		vTaskDelay(5000 / portTICK_PERIOD_MS);
+
+		// max speed
+		car_motor_controller_forward(&car, 70);
+		vTaskDelay(5000 / portTICK_PERIOD_MS);
+
+		car_motor_controller_forward(&car, 100);
+		vTaskDelay(3000 / portTICK_PERIOD_MS);
+
+		car_motor_controller_forward(&car, 0);
+		vTaskDelay(5000 / portTICK_PERIOD_MS);
+
+
+
 	}
 }
 

@@ -65,8 +65,14 @@ esp_err_t car_motor_controller_init(car_motor_controller_t *car) {
 	};
 	ESP_ERROR_CHECK(ledc_timer_config(&ledc_timer));
 
+	motion_profile_t default_motion_profile = {
+		.transition = EASE_IN_TRANSITION,
+		.duration_ms = 2000 
+	};
+
 	car->front_motor_driver.left_motor = (motor_t) {
 		.name = "front_left",
+		.motion_profile = default_motion_profile,
 		.config = {
 			.ledc_timer = LEDC_TIMER,
 			.ledc_channel = LEDC_CHANNEL_0,
@@ -78,6 +84,7 @@ esp_err_t car_motor_controller_init(car_motor_controller_t *car) {
 
 	car->front_motor_driver.right_motor = (motor_t) {
 		.name = "front_right",
+		.motion_profile = default_motion_profile,
 		.config = {
 			.ledc_timer = LEDC_TIMER,
 			.ledc_channel = LEDC_CHANNEL_1,
@@ -89,6 +96,7 @@ esp_err_t car_motor_controller_init(car_motor_controller_t *car) {
 
 	car->rear_motor_driver.left_motor = (motor_t) {
 		.name = "rear_right",
+		.motion_profile = default_motion_profile,
 		.config = {
 			.ledc_timer = LEDC_TIMER,
 			.ledc_channel = LEDC_CHANNEL_2,
@@ -100,6 +108,7 @@ esp_err_t car_motor_controller_init(car_motor_controller_t *car) {
 
 	car->rear_motor_driver.right_motor = (motor_t) {
 		.name = "rear_right",
+		.motion_profile = default_motion_profile,
 		.config = {
 			.ledc_timer = LEDC_TIMER,
 			.ledc_channel = LEDC_CHANNEL_3,
@@ -114,7 +123,7 @@ esp_err_t car_motor_controller_init(car_motor_controller_t *car) {
 
 	car->rear_motor_driver.mode = MOTOR_DRIVER_STANDBY_MODE;
 	car->rear_motor_driver.stby_gpio = REAR_MOTOR_STBY;
-	
+
 	ESP_ERROR_CHECK(motor_driver_init(&car->front_motor_driver));
 	ESP_ERROR_CHECK(motor_driver_init(&car->rear_motor_driver));
 

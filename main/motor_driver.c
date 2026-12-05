@@ -35,6 +35,11 @@ void motor_driver_set_mode(motor_driver_t *motor_driver, motor_driver_mode_t mod
 
 	ESP_ERROR_CHECK(gpio_set_level(motor_driver->stby_gpio, mode == MOTOR_DRIVER_NORMAL_MODE ? 1 : 0));
 	motor_driver->mode = mode;
+
+	if (mode == MOTOR_DRIVER_STANDBY_MODE) { // reduce the speed in the meanwhile
+		motor_set_speed(&motor_driver->left_motor, 0);
+		motor_set_speed(&motor_driver->right_motor, 0);
+	}
 }
 
 void motor_driver_forward(motor_driver_t *motor_driver, uint8_t speed) {

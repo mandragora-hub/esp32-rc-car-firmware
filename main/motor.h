@@ -7,6 +7,8 @@
 #include "driver/gpio.h"
 #include "driver/ledc.h"
 
+#include "motion_profile.h"
+
 #define LEDC_MODE               LEDC_LOW_SPEED_MODE
 #define LEDC_DUTY_RES           LEDC_TIMER_8_BIT
 #define LEDC_MAX_DUTY_CYCLE			(255) // (2 ** duty_resolution)
@@ -38,10 +40,12 @@ typedef struct {
 	const char *name;
 	motor_state_t target_state;
 	percentage_t target_speed; 
+	motion_profile_t motion_profile;
 
 	// private members (TODO: inquire how to make private in c)
 	motor_state_t state;
 	percentage_t speed; // speed values is in percentage: 0 - 100. Maybe a better name is capacity.
+	percentage_t previous_speed;
 	motor_config_t config;
 } motor_t;
 
