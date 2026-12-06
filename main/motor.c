@@ -5,7 +5,7 @@
 static const char *TAG = "motor";
 
 static void motor_print_dump(motor_t *motor) {
-	ESP_LOG(TAG, "name = %s, state = %d, target_state = %d, speed = %hu, target_speed = %hu");
+	ESP_LOGI(TAG, "name = %s, state = %d, target_state = %d, speed = %hu, target_speed = %hu");
 }
 
 static percentage_t uint8_to_percentage(uint8_t val) {
