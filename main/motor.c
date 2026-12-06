@@ -4,6 +4,10 @@
 
 static const char *TAG = "motor";
 
+static void motor_print_dump(motor_t *motor) {
+	ESP_LOG(TAG, "name = %s, state = %d, target_state = %d, speed = %hu, target_speed = %hu");
+}
+
 static percentage_t uint8_to_percentage(uint8_t val) {
 	if (val >= 100) val = 100;
 	return val;
@@ -24,6 +28,7 @@ static void motor_update_pwm_duty_cycle(motor_t *motor) {
 
 static void motor_update_speed(motor_t *motor, uint8_t speed) {
 	motor->speed = uint8_to_percentage(speed);
+	motor_update_pwm_duty_cycle(motor);
 }
 
 static void motor_update_state(motor_t *motor, motor_state_t state) { 
@@ -85,6 +90,7 @@ void motor_set_speed(motor_t *motor, uint8_t speed) {
 }
 
 void motor_update(motor_t *motor) {
+	// Update state routines
 	motor_state_t target_state = motor->target_state;
 	if (motor->state != target_state) {
 		switch (target_state) {
@@ -116,15 +122,14 @@ void motor_update(motor_t *motor) {
 		}
 	}
 
-	// TODO: make the interpolation complete
+	// Update speed routine
 	float bezier_y = motion_profile_get_pos(&motor->motion_profile);
 	uint8_t ts = motor->target_speed;
 	uint8_t ps = motor->previous_speed;
 	if (motor->speed != ts) {
-		motor->speed = ps + ((ts - ps) * bezier_y);
+		motor_update_speed(motor, ps + ((ts - ps) * bezier_y));
 	}
-	ESP_LOGI(TAG, "speed = %d, ts = %d, ps = %d, gf = %f", motor->speed, ts, ps, bezier_y);
+	//ESP_LOGI(TAG, "speed = %d, ts = %d, ps = %d, gf = %f", motor->speed, ts, ps, bezier_y);
 
-
-	motor_update_pwm_duty_cycle(motor);
+	motor_print_dump(motor); // print
 }
