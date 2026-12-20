@@ -1,0 +1,4 @@
+dependencies:
+  joltwallet/littlefs: ^1.22.3
+  connectivity_manager:
+    path: ../components/connectivity_manager
