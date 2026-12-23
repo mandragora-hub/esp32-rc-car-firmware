@@ -48,10 +48,15 @@ static void initialize_networking_stack() {
 	//esp_log_level_set("httpd_parse", ESP_LOG_ERROR);
 	//
 	ESP_ERROR_CHECK(esp_netif_init());
-	//ESP_ERROR_CHECK(esp_event_loop_create_default());
+	ESP_ERROR_CHECK(esp_event_loop_create_default());
 
 	// Initialize NVS needed by Wi-Fi
-	ESP_ERROR_CHECK(nvs_flash_init());
+	esp_err_t ret = nvs_flash_init();
+	if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+		ESP_ERROR_CHECK(nvs_flash_erase());
+		ret = nvs_flash_init();
+	}
+	ESP_ERROR_CHECK(ret);
 
 	// Initialize Wi-Fi including netif with default config
 	s_ap_netif = esp_netif_create_default_wifi_ap();
@@ -59,12 +64,12 @@ static void initialize_networking_stack() {
 
 
 static void wifi_init_softap() {
-//	const p_app_config_t p_app_config = p_app_config_get();
+	//	const p_app_config_t p_app_config = p_app_config_get();
 	//const char *p_wifi_ap_ssid = p_app_config.p_wifi_ap_ssid;
 	//const char *p_wifi_ap_password = p_app_config.p_wifi_ap_password;
 
-	const char *p_wifi_ap_ssid = "esp32-ap";
-	const char *p_wifi_ap_password = "123456789";
+	char p_wifi_ap_ssid[] = "esp32-ap";
+	char p_wifi_ap_password[] = "123456789";
 
 	wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
 	ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -173,7 +178,10 @@ void connectivity_manager_stop() {
 	ESP_ERROR_CHECK(err);
 	ESP_ERROR_CHECK(esp_wifi_deinit());
 	ESP_ERROR_CHECK(esp_wifi_clear_default_wifi_driver_and_handlers(s_ap_netif));
-	esp_netif_destroy(s_ap_netif);
+
+	//esp_netif_destroy(s_ap_netif);
+	esp_netif_destroy_default_wifi(s_ap_netif);
+
 	s_ap_netif = NULL;
 }
 

@@ -26,4 +26,18 @@ export default defineNuxtConfig({
   css: ["~/assets/css/main.css"],
 
   ui: {},
+
+	vite: {
+    $client: {
+      build: {
+        rollupOptions: {
+          output: {
+            // Short filenames for all generated assets
+            assetFileNames: '_nuxt/[hash][extname]'
+          }
+        }
+      }
+    }
+  }
+
 });
