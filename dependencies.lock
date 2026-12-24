@@ -40,7 +40,7 @@ dependencies:
   idf:
     source:
       type: idf
-    version: 6.3.0
+    version: 6.1.0
   joltwallet/littlefs:
     component_hash: 98b5f96bcfbbfad65630fc3c47374e1b0da438c85432f76c7f4676010247576b
     dependencies:

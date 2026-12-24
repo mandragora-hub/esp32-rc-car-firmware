@@ -11,11 +11,14 @@
 #include "car_motor_controller.h"
 
 #include "connectivity_manager.h"
+#include "rc_websocket_control.h"
 
 #define WEB_PAGE_MOUNT_POINT_IN_FS CONFIG_WEB_PAGE_MOUNT_POINT_IN_FS
 #define DEPLOY_WEB_BASED_CONTROL CONFIG_DEPLOY_WEB_BASED_CONTROL
 
 static const char *TAG = "app_main";
+
+QueueHandle_t rc_websocket_control_queue;
 
 static car_motor_controller_t car;
 extern void car_motor_controller_update_task(void *pvParameters);
@@ -52,6 +55,19 @@ esp_err_t init_fs(void) {
 	return ESP_OK;
 }
 
+void motor_control_task(void *pvParameters) {
+	//car_motor_controller_t *car = (car_motor_controller_t *)pvParameters;
+	rc_cmd_t cmd = {0, 0};
+
+	while (1) {
+		if (xQueueReceive(rc_websocket_control_queue, &cmd, pdMS_TO_TICKS(250)) == pdTRUE) {
+			car_motor_controller_update_motors(&car, cmd.throttle, cmd.steering);
+		} else {
+			// FAILSAFE: No WebSocket packet received in 250ms -> Stop car
+			car_motor_controller_update_motors(&car, 0, 0);
+		}
+	}
+}
 
 static void sweep_demo_task(void *pvParameters) {
 	//car_motor_controller_t *car = (car_motor_controller_t *)pvParameters;
@@ -104,14 +120,17 @@ static void sweep_demo_task(void *pvParameters) {
 }
 
 void app_main(void) {
-	//ESP_ERROR_CHECK(car_motor_controller_init(&car));
-//
-	//ESP_LOGI(TAG, "Init car update routine");
-	//xTaskCreate(car_motor_controller_update_task, "car_motor_controller_update_task", 2048, &car, 10, NULL);
-//
+	rc_websocket_control_queue = xQueueCreate(1, sizeof(rc_cmd_t));
+
+	ESP_ERROR_CHECK(car_motor_controller_init(&car));
+
+	ESP_LOGI(TAG, "Init car update routine");
+	xTaskCreate(car_motor_controller_update_task, "car_motor_controller_update_task", 2048, &car, 10, NULL);
+	xTaskCreate(motor_control_task, "motor_control_task", 2048, &car, 10, NULL);
+
 	//ESP_LOGI(TAG, "Init sweep demo task");
 	//xTaskCreate(sweep_demo_task, "sweep_demo_task", 2048, NULL, 10, NULL);
-//
+
 	ESP_ERROR_CHECK(init_fs()); // Init setup pages
 	connectivity_manager_start(WEB_PAGE_MOUNT_POINT_IN_FS);
 }

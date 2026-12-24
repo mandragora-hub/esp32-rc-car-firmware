@@ -22,22 +22,12 @@ export default defineNuxtConfig({
   },
   ssr: false,
 
-  modules: ["@nuxt/ui"],
+  modules: ["@nuxt/ui", "@vueuse/nuxt"],
   css: ["~/assets/css/main.css"],
-
   ui: {},
-
-	vite: {
-    $client: {
-      build: {
-        rollupOptions: {
-          output: {
-            // Short filenames for all generated assets
-            assetFileNames: '_nuxt/[hash][extname]'
-          }
-        }
-      }
-    }
-  }
-
+  icon: {
+    clientBundle: {
+      scan: true,
+    },
+  },
 });

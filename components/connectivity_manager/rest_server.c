@@ -6,10 +6,11 @@
 #include "esp_chip_info.h"
 #include "cJSON.h"
 #include "esp_timer.h"
+#include "esp_vfs.h"
 
 //#include "esp_psram.h"
 
-#include "esp_vfs.h"
+#include "rc_websocket_control.h"
 
 #define FILE_PATH_MAX (ESP_VFS_PATH_MAX + 128)
 #define SCRATCH_BUFSIZE (10240)
@@ -141,55 +142,94 @@ static esp_err_t system_info_get_handler(httpd_req_t *req) {
 }
 
 static esp_err_t echo_handler(httpd_req_t *req) {
-    httpd_ws_frame_t ws_pkt;
-    uint8_t *buf = NULL;
-    memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
-    ws_pkt.type = HTTPD_WS_TYPE_TEXT;
-    /* Set max_len = 0 to get the frame len */
-    esp_err_t ret = httpd_ws_recv_frame(req, &ws_pkt, 0);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "httpd_ws_recv_frame failed to get frame len with %d", ret);
-        return ret;
-    }
-    ESP_LOGI(TAG, "frame len is %d", ws_pkt.len);
-    if (ws_pkt.len) {
-        /* ws_pkt.len + 1 is for NULL termination as we are expecting a string */
-        buf = calloc(1, ws_pkt.len + 1);
-        if (buf == NULL) {
-            ESP_LOGE(TAG, "Failed to calloc memory for buf");
-            return ESP_ERR_NO_MEM;
-        }
-        ws_pkt.payload = buf;
-        /* Set max_len = ws_pkt.len to get the frame payload */
-        ret = httpd_ws_recv_frame(req, &ws_pkt, ws_pkt.len);
-        if (ret != ESP_OK) {
-            ESP_LOGE(TAG, "httpd_ws_recv_frame failed with %d", ret);
-            free(buf);
-            return ret;
-        }
-        ESP_LOGI(TAG, "Got packet with message: %s", ws_pkt.payload);
-    }
-    //ESP_LOGI(TAG, "Packet type: %d", ws_pkt.type);
-    //if (ws_pkt.type == HTTPD_WS_TYPE_TEXT &&
-        //ws_pkt.payload != NULL) {
-        //if (strncmp((char *)ws_pkt.payload, "Trigger async", strlen("Trigger async")) == 0) {
-            //free(buf);
-            //return trigger_async_send(req->handle, req);
-        //} else if (strncmp((char *)ws_pkt.payload, "Ping", strlen("Ping")) == 0) {
-            //free(buf);
-            //return trigger_ping_send(req->handle, req);
-        //}
-    //}
+	httpd_ws_frame_t ws_pkt;
+	uint8_t *buf = NULL;
+	memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
+	ws_pkt.type = HTTPD_WS_TYPE_TEXT;
+	/* Set max_len = 0 to get the frame len */
+	esp_err_t ret = httpd_ws_recv_frame(req, &ws_pkt, 0);
+	if (ret != ESP_OK) {
+		ESP_LOGE(TAG, "httpd_ws_recv_frame failed to get frame len with %d", ret);
+		return ret;
+	}
+	//ESP_LOGI(TAG, "frame len is %d", ws_pkt.len);
+	if (ws_pkt.len) {
+		/* ws_pkt.len + 1 is for NULL termination as we are expecting a string */
+		buf = calloc(1, ws_pkt.len + 1);
+		if (buf == NULL) {
+			ESP_LOGE(TAG, "Failed to calloc memory for buf");
+			return ESP_ERR_NO_MEM;
+		}
+		ws_pkt.payload = buf;
+		/* Set max_len = ws_pkt.len to get the frame payload */
+		ret = httpd_ws_recv_frame(req, &ws_pkt, ws_pkt.len);
+		if (ret != ESP_OK) {
+			ESP_LOGE(TAG, "httpd_ws_recv_frame failed with %d", ret);
+			free(buf);
+			return ret;
+		}
+		//ESP_LOGI(TAG, "Got packet with message: %s", ws_pkt.payload);
 
-    if (ws_pkt.type == HTTPD_WS_TYPE_TEXT || ws_pkt.type == HTTPD_WS_TYPE_BINARY) {
-        ret = httpd_ws_send_frame(req, &ws_pkt);
-				if (ret != ESP_OK) {
-					ESP_LOGE(TAG, "httpd_ws_send_frame failed with %d", ret);
-        }
-    }
-    free(buf);
-    return ret;
+		rc_cmd_t cmd = {
+			.throttle = 0,
+			.steering = 0
+		};
+		cJSON *root = cJSON_Parse((const char *)ws_pkt.payload);
+		cJSON *el = NULL;
+		if (root != NULL) {
+			cJSON_ArrayForEach(el, root) {
+				if (el->string != NULL) {
+					if (strcmp(el->string, "steering") == 0) cmd.steering = el->valueint;
+					if (strcmp(el->string, "throttle") == 0) cmd.throttle = el->valueint;
+				}
+			}
+			cJSON_Delete(root);
+		}
+
+		if (rc_websocket_control_queue != NULL) {
+			xQueueOverwrite(rc_websocket_control_queue, &cmd);
+		}
+
+	}
+	//ESP_LOGI(TAG, "Packet type: %d", ws_pkt.type);
+	//if (ws_pkt.type == HTTPD_WS_TYPE_TEXT &&
+	//ws_pkt.payload != NULL) {
+	//if (strncmp((char *)ws_pkt.payload, "Trigger async", strlen("Trigger async")) == 0) {
+	//free(buf);
+	//return trigger_async_send(req->handle, req);
+	//} else if (strncmp((char *)ws_pkt.payload, "Ping", strlen("Ping")) == 0) {
+	//free(buf);
+	//return trigger_ping_send(req->handle, req);
+	//}
+	//}
+
+	if (ws_pkt.type == HTTPD_WS_TYPE_TEXT || ws_pkt.type == HTTPD_WS_TYPE_BINARY) {
+		ret = httpd_ws_send_frame(req, &ws_pkt);
+		if (ret != ESP_OK) {
+			ESP_LOGE(TAG, "httpd_ws_send_frame failed with %d", ret);
+		}
+	}
+	free(buf);
+	return ret;
 }
+
+static esp_err_t ws_pre_handshake_cb(httpd_req_t *req) {
+	ESP_LOGI(TAG, "=== ws_pre_handshake_cb called ===");
+
+	// Get the URI with query string
+	const char *uri = req->uri;
+	ESP_LOGI(TAG, "Requested URI: %s", uri ? uri : "NULL");
+
+	// Check if the query string contains token=valid
+	if (uri && strstr(uri, "token=1234") != NULL) {
+		ESP_LOGI(TAG, "Valid token found, accepting handshake");
+		return ESP_OK;
+	} else {
+		ESP_LOGI(TAG, "No valid token found, rejecting handshake");
+		return ESP_FAIL;
+	}
+}
+
 
 esp_err_t start_webserver(const char *static_assets_path) {
 	ESP_RETURN_ON_FALSE(static_assets_path && strlen(static_assets_path) < ESP_VFS_PATH_MAX, ESP_ERR_INVALID_ARG, TAG, "Invalid static assets path");
@@ -197,7 +237,6 @@ esp_err_t start_webserver(const char *static_assets_path) {
 	ESP_RETURN_ON_FALSE(rest_context, ESP_ERR_NO_MEM, TAG, "No memory for rest context");
 
 	strlcpy(rest_context->base_path, static_assets_path, sizeof(rest_context->base_path));
-	//rest_context->modem = modem;
 
 	httpd_handle_t server = NULL;
 	httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -220,7 +259,8 @@ esp_err_t start_webserver(const char *static_assets_path) {
 		.method = HTTP_GET,
 		.handler = echo_handler,
 		.is_websocket = true,
-		.user_ctx = NULL
+		.user_ctx = NULL,
+		.ws_pre_handshake_cb = ws_pre_handshake_cb
 	};
 	const httpd_uri_t hostpot_detect_get_uri = {
 		.uri = "/hotspot-detect.html",

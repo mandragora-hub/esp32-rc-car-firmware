@@ -1,3 +1,8 @@
+export type ControlCMD = {
+  throttle: number;
+  steering: number;
+}
+
 export type Color =
   | "error"
   | "primary"

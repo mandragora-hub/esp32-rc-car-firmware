@@ -26,20 +26,6 @@
 #define FRONT_MOTOR_CHANNEL_BIN1		GPIO_NUM_25
 #define FRONT_MOTOR_CHANNEL_BIN2		GPIO_NUM_26
 
-#define GPIO_OUTPUT_PIN_SEL  ((1ULL<<REAR_MOTOR_CHANNEL_AIN1) \
-		| (1ULL<<REAR_MOTOR_CHANNEL_AIN2) \
-		| (1ULL<<REAR_MOTOR_STBY) \
-		| (1ULL<<REAR_MOTOR_CHANNEL_BIN1) \
-		| (1ULL<<REAR_MOTOR_CHANNEL_BIN2) \
-		| (1ULL<<FRONT_MOTOR_CHANNEL_AIN1) \
-		| (1ULL<<FRONT_MOTOR_CHANNEL_AIN2) \
-		| (1ULL<<FRONT_MOTOR_STBY) \
-		| (1ULL<<FRONT_MOTOR_CHANNEL_BIN1) \
-		| (1ULL<<FRONT_MOTOR_CHANNEL_BPWM) \
-		| (1ULL<<REAR_MOTOR_CHANNEL_BPWM) \
-		| (1ULL<<REAR_MOTOR_CHANNEL_APWM) \
-		| (1ULL<<FRONT_MOTOR_CHANNEL_BIN2))
-
 static const char *TAG = "car_motor_controller";
 
 void car_motor_controller_update_task(void *pvParameters) {
@@ -130,32 +116,41 @@ esp_err_t car_motor_controller_init(car_motor_controller_t *car) {
 	return ESP_OK;
 }
 
+void car_motor_controller_update_motors(car_motor_controller_t *car, int8_t throttle, int8_t steering) {
+	// TODO: apply a constraint in those two values
+	if (steering == 0 && throttle > 0) car_motor_controller_forward(car, throttle);
+	if (steering == 0 && throttle < 0) car_motor_controller_reverse(car, throttle);
+
+	// TODO: handle non-zero steering value
+	car_motor_controller_stop(car);
+}
+
 void car_motor_controller_forward(car_motor_controller_t *car, uint8_t speed) {
-	ESP_LOGI(TAG, "Moving foward");
+	//ESP_LOGI(TAG, "Moving foward");
 	motor_driver_forward(&car->front_motor_driver, speed);
 	motor_driver_forward(&car->rear_motor_driver, speed);
 }
 
 void car_motor_controller_reverse(car_motor_controller_t *car, uint8_t speed) {
-	ESP_LOGI(TAG, "Moving reverse");
+	//ESP_LOGI(TAG, "Moving reverse");
 	motor_driver_reverse(&car->front_motor_driver, speed);
 	motor_driver_reverse(&car->rear_motor_driver, speed);
 }
 
 void car_motor_controller_turn_right(car_motor_controller_t *car, uint8_t speed) {
-	ESP_LOGI(TAG, "turn right");
+	//ESP_LOGI(TAG, "turn right");
 	motor_driver_turn_right(&car->front_motor_driver, speed);
 	motor_driver_turn_right(&car->rear_motor_driver, speed);
 }
 
 void car_motor_controller_turn_left(car_motor_controller_t *car, uint8_t speed) {
-	ESP_LOGI(TAG, "turn left");
+	//ESP_LOGI(TAG, "turn left");
 	motor_driver_turn_left(&car->front_motor_driver, speed);
 	motor_driver_turn_left(&car->rear_motor_driver, speed);
 }
 
 void car_motor_controller_stop(car_motor_controller_t *car) {
-	ESP_LOGI(TAG, "Stopped (coast)");
+	//ESP_LOGI(TAG, "Stopped (coast)");
 	motor_driver_stop(&car->front_motor_driver);
 	motor_driver_stop(&car->rear_motor_driver);
 }

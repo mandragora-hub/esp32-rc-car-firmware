@@ -5,7 +5,7 @@
 static const char *TAG = "motor";
 
 static void motor_print_dump(motor_t *motor) {
-	ESP_LOGI(TAG, "name = %s, state = %d, target_state = %d, speed = %hu, target_speed = %hu");
+	ESP_LOGI(TAG, "name = %s, state = %d, target_state = %d, speed = %hu, target_speed = %hu", motor->name, motor->state, motor->target_state, motor->speed, motor->target_speed);
 }
 
 static percentage_t uint8_to_percentage(uint8_t val) {
@@ -67,7 +67,9 @@ esp_err_t motor_init(motor_t *motor) {
 	//gpio_dump_io_configuration(stdout, GPIO_OUTPUT_PIN_SEL);
 
 	// Init values
+	motor->target_state = MOTOR_STATE_STOP;
 	motor->state = MOTOR_STATE_STOP;
+	motor->target_speed = 0;
 	motor->speed = 0;
 
 	return ESP_OK;
@@ -90,7 +92,7 @@ void motor_set_speed(motor_t *motor, uint8_t speed) {
 }
 
 void motor_update(motor_t *motor) {
-	// Update state routines
+	if (motor == NULL) return;
 	motor_state_t target_state = motor->target_state;
 	if (motor->state != target_state) {
 		switch (target_state) {
@@ -131,5 +133,5 @@ void motor_update(motor_t *motor) {
 	}
 	//ESP_LOGI(TAG, "speed = %d, ts = %d, ps = %d, gf = %f", motor->speed, ts, ps, bezier_y);
 
-	motor_print_dump(motor); // print
+	//motor_print_dump(motor); // print
 }
