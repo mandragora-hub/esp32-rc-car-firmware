@@ -1,0 +1,66 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+:root {
+  --ui-primary: var(--ui-color-primary-800);
+  --ui-secondary: var(--ui-color-secondary-800);
+
+  /* Avoid page zoom in mobile web page */
+  touch-action: pan-x pan-y;
+  height: 100%;
+
+  /* Avoid use select text */
+  -webkit-user-select: none; /* Safari */
+  user-select: none; /* Standard syntax */
+
+  /* touch-action: none; */
+}
+
+.dark {
+  --ui-primary: var(--ui-color-primary-400);
+}
+
+@theme {
+  --font-sans: "Work Sans", sans-serif;
+  --font-mono: "Source Code Pro", monospace;
+}
+
+@layer components {
+  .text-display-lg {
+    @apply font-sans text-lg font-bold leading-tight;
+  }
+
+  .text-label-lg {
+    @apply font-sans text-base font-semibold leading-normal;
+  }
+
+  .text-mono-sm {
+    @apply font-mono text-sm font-medium leading-normal;
+  }
+}
+
+@media screen and (max-width: 767px) and (orientation: portrait) {
+  .page-content {
+    display: none;
+  }
+
+  .portrait-prompt {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 300px;
+    text-align: center;
+    padding: 5px;
+    margin: auto;
+  }
+}
+
+@media screen and (orientation: landscape) {
+  .portrait-prompt {
+    display: none;
+  }
+}
+
+.control {
+  touch-action: none;
+}

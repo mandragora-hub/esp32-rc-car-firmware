@@ -15,7 +15,7 @@ add_custom_command(
             "${CMAKE_BINARY_DIR}/host-tools"
 
     COMMAND ${HOST_CC}
-            -std=gnu23
+            -std=gnu2x
             -Wall
             -Wextra
             "${SRC}"

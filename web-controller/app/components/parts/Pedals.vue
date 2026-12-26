@@ -1,3 +1,48 @@
+<script setup lang="ts">
+import type { UseIntervalFnOptions } from "@vueuse/core";
+import useRcControlComm from "~/composable/use-rc-control-comm";
+
+const control = useRcControlComm();
+const intervalms = ref(250);
+const options: UseIntervalFnOptions = {
+  immediate: false,
+};
+const gasInterval = useIntervalFn(
+  () => {
+    control.update({ throttle: 70 });
+  },
+  intervalms,
+  options,
+);
+
+const revInterval = useIntervalFn(
+  () => {
+    control.update({ throttle: -70 });
+  },
+  intervalms,
+  options,
+);
+
+function startGasAction() {
+  gasInterval.resume();
+}
+
+function stopGasAction() {
+  if (!gasInterval.isActive.value) return;
+  gasInterval.pause();
+  control.update({ throttle: 0 });
+}
+
+function startRevAction() {
+  revInterval.resume();
+}
+
+function stopRevAction() {
+  if (!revInterval.isActive.value) return;
+  revInterval.pause();
+  control.update({ throttle: 0 });
+}
+</script>
 <template>
   <UCard
     class="rounded-xl"
@@ -24,6 +69,9 @@
         variant="outline"
         icon="i-lucide-arrow-down"
         size="xl"
+        @pointerdown="startRevAction"
+        @pointerup="stopRevAction"
+        @pointerleave="stopRevAction"
       >
         <span>Brake / Rev</span>
         <span class="text-muted text-xs">REV</span>
@@ -38,6 +86,9 @@
         variant="outline"
         icon="i-lucide-arrow-up"
         size="xl"
+        @pointerdown="startGasAction"
+        @pointerup="stopGasAction"
+        @pointerleave="stopGasAction"
       >
         <span>Gas</span>
         <span class="text-muted text-xs">FWD</span>

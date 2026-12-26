@@ -1,0 +1,291 @@
+#include <string.h>
+
+#include "esp_log.h"
+#include "esp_http_server.h"
+#include "esp_check.h"
+#include "esp_chip_info.h"
+#include "cJSON.h"
+#include "esp_timer.h"
+#include "esp_vfs.h"
+
+//#include "esp_psram.h"
+
+#include "rc_websocket_control.h"
+
+#define FILE_PATH_MAX (ESP_VFS_PATH_MAX + 128)
+#define SCRATCH_BUFSIZE (10240)
+typedef struct rest_server_context {
+	char base_path[ESP_VFS_PATH_MAX + 1];
+	char scratch[SCRATCH_BUFSIZE];
+} rest_server_context_t;
+
+#define CHECK_FILE_EXTENSION(filename, ext) (strcasecmp(&filename[strlen(filename) - strlen(ext)], ext) == 0)
+
+static const char *TAG = "rest_server";
+
+static esp_err_t set_content_type_from_file(httpd_req_t *req, const char *filepath) {
+	const char *type = "text/plain";
+	if (CHECK_FILE_EXTENSION(filepath, ".html")) {
+		type = "text/html";
+	} else if (CHECK_FILE_EXTENSION(filepath, ".js")) {
+		type = "application/javascript";
+	} else if (CHECK_FILE_EXTENSION(filepath, ".css")) {
+		type = "text/css";
+	} else if (CHECK_FILE_EXTENSION(filepath, ".png")) {
+		type = "image/png";
+	} else if (CHECK_FILE_EXTENSION(filepath, ".ico")) {
+		type = "image/x-icon";
+	} else if (CHECK_FILE_EXTENSION(filepath, ".svg")) {
+		type = "text/xml";
+	}
+	return httpd_resp_set_type(req, type);
+}
+
+static esp_err_t root_get_handler(httpd_req_t *req) {
+	rest_server_context_t *rest_context = (rest_server_context_t *)req->user_ctx;
+
+	char filepath[FILE_PATH_MAX];
+	strlcpy(filepath, rest_context->base_path, sizeof(filepath));
+	if (req->uri[strlen(req->uri) - 1] == '/') {
+		strlcat(filepath, "/index.html", sizeof(filepath));
+	} else {
+		strlcat(filepath, req->uri, sizeof(filepath));
+	}
+	int fd = open(filepath, O_RDONLY, 0);
+	if (fd == -1) {
+		ESP_LOGE(TAG, "Failed to open file : %s", filepath);
+		/* Respond with 500 Internal Server Error */
+		httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to read existing file");
+		return ESP_FAIL;
+	}
+
+	set_content_type_from_file(req, filepath);
+
+	char *chunk = rest_context->scratch;
+	ssize_t read_bytes;
+	do {
+		/* Read file in chunks into the scratch buffer */
+		read_bytes = read(fd, chunk, SCRATCH_BUFSIZE);
+		if (read_bytes == -1) {
+			ESP_LOGE(TAG, "Failed to read file : %s", filepath);
+		} else if (read_bytes > 0) {
+			/* Send the buffer contents as HTTP response chunk */
+			if (httpd_resp_send_chunk(req, chunk, read_bytes) != ESP_OK) {
+				close(fd);
+				ESP_LOGE(TAG, "File sending failed!");
+				/* Abort sending file */
+				httpd_resp_sendstr_chunk(req, NULL);
+				/* Respond with 500 Internal Server Error */
+				httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to send file");
+				return ESP_FAIL;
+			}
+		}
+	} while (read_bytes > 0);
+	/* Close file after sending complete */
+	close(fd);
+	ESP_LOGI(TAG, "File sending complete");
+	/* Respond with an empty chunk to signal HTTP response completion */
+	httpd_resp_send_chunk(req, NULL, 0);
+	return ESP_OK;
+}
+
+// HTTP Error (404) Handler - Redirects all requests to the root page
+static esp_err_t http_404_error_handler(httpd_req_t *req, httpd_err_code_t err)
+{
+	// Set status
+	httpd_resp_set_status(req, "303 See Other");
+	// Redirect to the "/" root directory
+	httpd_resp_set_hdr(req, "Location", "/");
+	// iOS requires content in the response to detect a captive portal, simply redirecting is not sufficient.
+	httpd_resp_send(req, "Redirect to the captive portal", HTTPD_RESP_USE_STRLEN);
+
+	ESP_LOGI(TAG, "Redirecting to root");
+	return ESP_OK;
+}
+
+static esp_err_t hostpot_detect_get_handler(httpd_req_t *req) {
+	httpd_err_code_t err = HTTPD_404_NOT_FOUND;
+	return http_404_error_handler(req, err);
+}
+
+static esp_err_t system_info_get_handler(httpd_req_t *req) {
+	//rest_server_context_t *rest_context = (rest_server_context_t *)req->user_ctx;
+
+	httpd_resp_set_type(req, "application/json");
+	cJSON *root = cJSON_CreateObject();
+
+	esp_chip_info_t chip_info;
+	esp_chip_info(&chip_info);
+	cJSON_AddStringToObject(root, "chip", CONFIG_IDF_TARGET);
+	cJSON_AddStringToObject(root, "idf_version", IDF_VER);
+	cJSON_AddNumberToObject(root, "cores", chip_info.cores);
+
+	//size_t psram_size = esp_psram_get_size();
+	size_t total_heap = heap_caps_get_total_size(MALLOC_CAP_DEFAULT);
+	size_t largest_free_block = heap_caps_get_largest_free_block(MALLOC_CAP_DEFAULT);
+	size_t free_heap = esp_get_free_heap_size();
+	size_t used_heap = total_heap - free_heap;
+	//cJSON_AddNumberToObject(root, "psram_size", psram_size);
+	cJSON_AddNumberToObject(root, "total_heap", total_heap);
+	cJSON_AddNumberToObject(root, "largest_free_block", largest_free_block);
+	cJSON_AddNumberToObject(root, "free_heap", free_heap);
+	cJSON_AddNumberToObject(root, "used_heap", used_heap);
+
+	size_t uptime_ms = esp_timer_get_time();
+	cJSON_AddNumberToObject(root, "uptime_ms", uptime_ms);
+
+	const char *sys_info = cJSON_Print(root);
+	httpd_resp_sendstr(req, sys_info);
+	free((void *)sys_info);
+	cJSON_Delete(root);
+	return ESP_OK;
+}
+
+static esp_err_t echo_handler(httpd_req_t *req) {
+	httpd_ws_frame_t ws_pkt;
+	uint8_t *buf = NULL;
+	memset(&ws_pkt, 0, sizeof(httpd_ws_frame_t));
+	ws_pkt.type = HTTPD_WS_TYPE_TEXT;
+	/* Set max_len = 0 to get the frame len */
+	esp_err_t ret = httpd_ws_recv_frame(req, &ws_pkt, 0);
+	if (ret != ESP_OK) {
+		ESP_LOGE(TAG, "httpd_ws_recv_frame failed to get frame len with %d", ret);
+		return ret;
+	}
+
+	//ESP_LOGI(TAG, "frame len is %d", ws_pkt.len);
+	if (ws_pkt.len) {
+		/* ws_pkt.len + 1 is for NULL termination as we are expecting a string */
+		buf = calloc(1, ws_pkt.len + 1);
+		if (buf == NULL) {
+			ESP_LOGE(TAG, "Failed to calloc memory for buf");
+			return ESP_ERR_NO_MEM;
+		}
+		ws_pkt.payload = buf;
+		/* Set max_len = ws_pkt.len to get the frame payload */
+		ret = httpd_ws_recv_frame(req, &ws_pkt, ws_pkt.len);
+		if (ret != ESP_OK) {
+			ESP_LOGE(TAG, "httpd_ws_recv_frame failed with %d", ret);
+			free(buf);
+			return ret;
+		}
+		//ESP_LOGI(TAG, "Got packet with message: %s", ws_pkt.payload);
+
+		rc_cmd_t cmd = {
+			.throttle = 0,
+			.steering = 0
+		};
+		cJSON *root = cJSON_Parse((const char *)ws_pkt.payload);
+		cJSON *el = NULL;
+		if (root != NULL) {
+			cJSON_ArrayForEach(el, root) {
+				if (el->string != NULL) {
+					if (strcmp(el->string, "steering") == 0) cmd.steering = el->valueint;
+					if (strcmp(el->string, "throttle") == 0) cmd.throttle = el->valueint;
+				}
+			}
+			cJSON_Delete(root);
+		}
+
+		if (rc_websocket_control_queue != NULL) {
+			xQueueOverwrite(rc_websocket_control_queue, &cmd);
+		}
+
+	}
+	//ESP_LOGI(TAG, "Packet type: %d", ws_pkt.type);
+	//if (ws_pkt.type == HTTPD_WS_TYPE_TEXT &&
+	//ws_pkt.payload != NULL) {
+	//if (strncmp((char *)ws_pkt.payload, "Trigger async", strlen("Trigger async")) == 0) {
+	//free(buf);
+	//return trigger_async_send(req->handle, req);
+	//} else if (strncmp((char *)ws_pkt.payload, "Ping", strlen("Ping")) == 0) {
+	//free(buf);
+	//return trigger_ping_send(req->handle, req);
+	//}
+	//}
+
+	if (ws_pkt.type == HTTPD_WS_TYPE_TEXT || ws_pkt.type == HTTPD_WS_TYPE_BINARY) {
+		ret = httpd_ws_send_frame(req, &ws_pkt);
+		if (ret != ESP_OK) {
+			ESP_LOGE(TAG, "httpd_ws_send_frame failed with %d", ret);
+		}
+	}
+	free(buf);
+	return ret;
+}
+
+static esp_err_t ws_pre_handshake_cb(httpd_req_t *req) {
+	ESP_LOGI(TAG, "=== ws_pre_handshake_cb called ===");
+
+	// Get the URI with query string
+	const char *uri = req->uri;
+	ESP_LOGI(TAG, "Requested URI: %s", uri ? uri : "NULL");
+
+	// Check if the query string contains token=valid
+	if (uri && strstr(uri, "token=1234") != NULL) {
+		ESP_LOGI(TAG, "Valid token found, accepting handshake");
+		return ESP_OK;
+	} else {
+		ESP_LOGI(TAG, "No valid token found, rejecting handshake");
+		return ESP_FAIL;
+	}
+}
+
+
+esp_err_t start_webserver(const char *static_assets_path) {
+	ESP_RETURN_ON_FALSE(static_assets_path && strlen(static_assets_path) < ESP_VFS_PATH_MAX, ESP_ERR_INVALID_ARG, TAG, "Invalid static assets path");
+	rest_server_context_t *rest_context = calloc(1, sizeof(rest_server_context_t));
+	ESP_RETURN_ON_FALSE(rest_context, ESP_ERR_NO_MEM, TAG, "No memory for rest context");
+
+	strlcpy(rest_context->base_path, static_assets_path, sizeof(rest_context->base_path));
+
+	httpd_handle_t server = NULL;
+	httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+	//config.max_open_sockets = 5;
+	//config.lru_purge_enable = true;
+	config.uri_match_fn = httpd_uri_match_wildcard;
+
+	// Start the httpd server
+	ESP_LOGI(TAG, "Starting server on port: '%d'", config.server_port);
+	if (httpd_start(&server, &config) != ESP_OK) {
+		if (rest_context) {
+			free(rest_context);
+		}
+		return ESP_FAIL;
+	}
+
+	ESP_LOGI(TAG, "Registering URI handlers");
+	const httpd_uri_t ws_uri = {
+		.uri = "/ws",
+		.method = HTTP_GET,
+		.handler = echo_handler,
+		.is_websocket = true,
+		.user_ctx = NULL,
+		.ws_pre_handshake_cb = ws_pre_handshake_cb
+	};
+	const httpd_uri_t hostpot_detect_get_uri = {
+		.uri = "/hotspot-detect.html",
+		.method = HTTP_GET,
+		.handler = hostpot_detect_get_handler,
+		.user_ctx = NULL
+	};
+	const httpd_uri_t system_info_get_uri = {
+		.uri = "/api/v1/system/info",
+		.method = HTTP_GET,
+		.handler = system_info_get_handler,
+		.user_ctx = NULL
+	};
+	const httpd_uri_t root_get_uri = {
+		.uri = "/*",
+		.method = HTTP_GET,
+		.handler = root_get_handler,
+		.user_ctx = rest_context
+	};
+	httpd_register_uri_handler(server, &ws_uri);
+	httpd_register_uri_handler(server, &hostpot_detect_get_uri);
+	httpd_register_uri_handler(server, &system_info_get_uri);
+	httpd_register_uri_handler(server, &root_get_uri);
+	httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, http_404_error_handler);
+
+	return ESP_OK;
+}

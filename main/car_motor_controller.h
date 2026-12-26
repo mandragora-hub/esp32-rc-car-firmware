@@ -11,6 +11,7 @@ typedef struct {
 
 
 esp_err_t car_motor_controller_init(car_motor_controller_t *car);
+void car_motor_controller_update_motors(car_motor_controller_t *car, int8_t throttle, int8_t steering);
 
 void car_motor_controller_forward(car_motor_controller_t *car, uint8_t speed);
 void car_motor_controller_reverse(car_motor_controller_t *car, uint8_t speed);
