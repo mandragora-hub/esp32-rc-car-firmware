@@ -26,11 +26,13 @@ static void motor_update_pwm_duty_cycle(motor_t *motor) {
 	ESP_ERROR_CHECK(ledc_update_duty(LEDC_MODE, motor->config.ledc_channel));
 }
 
+// remove second param. always update with target_speed
 static void motor_update_speed(motor_t *motor, uint8_t speed) {
 	motor->speed = uint8_to_percentage(speed);
 	motor_update_pwm_duty_cycle(motor);
 }
 
+// remove second param. always update with target_state
 static void motor_update_state(motor_t *motor, motor_state_t state) { 
 	uint32_t level_in1 = (state == MOTOR_STATE_CW || state == MOTOR_STATE_SHORT_BRAKE) ? 1 : 0;
 	uint32_t level_in2 = (state == MOTOR_STATE_CCW || state == MOTOR_STATE_SHORT_BRAKE) ? 1 : 0;
@@ -83,6 +85,8 @@ void motor_set_state(motor_t *motor, motor_state_t state) {
 }
 
 void motor_set_speed(motor_t *motor, uint8_t speed) {
+	//if (motor->target_state != motor->state) return; // alter speed is not allowed while target_state != state. 
+
 	speed = uint8_to_percentage(speed);
 	if (motor->target_speed == speed) return;
 
@@ -98,6 +102,7 @@ void motor_update(motor_t *motor) {
 		switch (target_state) {
 			case (MOTOR_STATE_STOP):
 				motor_update_state(motor, target_state);
+				motor_set_speed(motor, 0);
 				break;
 			case (MOTOR_STATE_SHORT_BRAKE):
 				motor_update_state(motor, target_state);
@@ -133,5 +138,5 @@ void motor_update(motor_t *motor) {
 	}
 	//ESP_LOGI(TAG, "speed = %d, ts = %d, ps = %d, gf = %f", motor->speed, ts, ps, bezier_y);
 
-	//motor_print_dump(motor); // print
+	motor_print_dump(motor); // print
 }

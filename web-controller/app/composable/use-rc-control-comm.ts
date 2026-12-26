@@ -19,8 +19,8 @@ export default function () {
     },
     immediate: true,
     autoConnect: true,
-    autoReconnect: true,
-    heartbeat: true,
+    autoReconnect: true
+    //heartbeat: true,
   });
 
   watch(state, (value) => {

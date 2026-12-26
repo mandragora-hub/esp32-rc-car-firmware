@@ -117,9 +117,10 @@ esp_err_t car_motor_controller_init(car_motor_controller_t *car) {
 }
 
 void car_motor_controller_update_motors(car_motor_controller_t *car, int8_t throttle, int8_t steering) {
+	//ESP_LOGI(TAG, "steering = %d && throttle = %d", steering, throttle);
 	// TODO: apply a constraint in those two values
-	if (steering == 0 && throttle > 0) car_motor_controller_forward(car, throttle);
-	if (steering == 0 && throttle < 0) car_motor_controller_reverse(car, throttle);
+	if (steering == 0 && throttle > 0) return car_motor_controller_forward(car, abs(throttle));
+	if (steering == 0 && throttle < 0) return car_motor_controller_reverse(car, abs(throttle));
 
 	// TODO: handle non-zero steering value
 	car_motor_controller_stop(car);

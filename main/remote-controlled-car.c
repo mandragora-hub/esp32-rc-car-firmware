@@ -60,7 +60,7 @@ void motor_control_task(void *pvParameters) {
 	rc_cmd_t cmd = {0, 0};
 
 	while (1) {
-		if (xQueueReceive(rc_websocket_control_queue, &cmd, pdMS_TO_TICKS(250)) == pdTRUE) {
+		if (xQueueReceive(rc_websocket_control_queue, &cmd, pdMS_TO_TICKS(500)) == pdTRUE) {
 			car_motor_controller_update_motors(&car, cmd.throttle, cmd.steering);
 		} else {
 			// FAILSAFE: No WebSocket packet received in 250ms -> Stop car
